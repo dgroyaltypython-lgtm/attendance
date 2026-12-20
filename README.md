@@ -66,7 +66,7 @@ The project targets Flutter 3.38.1 or later, Java 17, Android Gradle Plugin 8.12
 1. Upload this project to a GitHub repository.
 2. Add the repository in Codemagic as a Flutter application.
 3. Keep `codemagic.yaml` in the repository root.
-4. Select the workflow **Coastal Pearl Staff - Android Debug APK** and start a build.
+4. Select the workflow **Coastal Pearl Staff - Android Debug APK** and start a build. The workflow uses `mac_mini_m2`, Codemagic’s default machine available on all plans; Android builds are supported on this machine.
 5. After successful analysis and tests, download `app-debug.apk` from the build artifacts and install it on an Android test phone.
 
 The workflow uses Flutter stable and builds a debug APK for device testing. This is not a Play Store release build. Before public distribution, configure a private Android release keystore in Codemagic and build a signed release APK/AAB. Do not use the debug signing key for production.
