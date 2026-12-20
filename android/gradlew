@@ -1,27 +1,54 @@
 #!/usr/bin/env sh
-# Download and run the exact Gradle distribution required by the Android Gradle Plugin.
-# Flutter invokes this script during Android builds; the wrapper JAR is not needed here.
+# Download and run the Gradle distribution declared in gradle-wrapper.properties.
+# This project uses a lightweight downloader instead of the standard wrapper JAR.
 set -eu
-GRADLE_VERSION="8.13"
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+WRAPPER_PROPERTIES="${SCRIPT_DIR}/gradle/wrapper/gradle-wrapper.properties"
+
+if [ ! -f "$WRAPPER_PROPERTIES" ]; then
+  echo "Gradle wrapper properties not found: $WRAPPER_PROPERTIES" >&2
+  exit 1
+fi
+
+# Keep this bootstrap script tied to the wrapper's single source of truth.
+GRADLE_ARCHIVE=$(sed -n 's#.*\(gradle-[0-9][0-9.]*-[A-Za-z0-9]*\.zip\).*#\1#p' "$WRAPPER_PROPERTIES" | head -n 1)
+case "$GRADLE_ARCHIVE" in
+  gradle-*-bin.zip|gradle-*-all.zip) ;;
+  *)
+    echo "Could not read a supported Gradle distribution from $WRAPPER_PROPERTIES" >&2
+    exit 1
+    ;;
+esac
+
+GRADLE_DIR_NAME=${GRADLE_ARCHIVE%.zip}
 GRADLE_BASE="${GRADLE_USER_HOME:-${HOME}/.gradle}/wrapper/manual"
-GRADLE_HOME_DIR="${GRADLE_BASE}/gradle-${GRADLE_VERSION}"
+GRADLE_HOME_DIR="${GRADLE_BASE}/${GRADLE_DIR_NAME}"
+
 if [ ! -x "${GRADLE_HOME_DIR}/bin/gradle" ]; then
-  mkdir -p "${GRADLE_BASE}"
-  TMP_DIR="${GRADLE_BASE}/.download-${GRADLE_VERSION}"
-  rm -rf "${TMP_DIR}"
-  mkdir -p "${TMP_DIR}"
-  ZIP_PATH="${TMP_DIR}/gradle.zip"
+  mkdir -p "$GRADLE_BASE"
+  TMP_DIR="${GRADLE_BASE}/.download-${GRADLE_DIR_NAME}-$$"
+  rm -rf "$TMP_DIR"
+  mkdir -p "$TMP_DIR"
+  ZIP_PATH="${TMP_DIR}/${GRADLE_ARCHIVE}"
+  DISTRIBUTION_URL="https://services.gradle.org/distributions/${GRADLE_ARCHIVE}"
+
+  echo "Downloading Gradle declared by gradle-wrapper.properties: ${GRADLE_ARCHIVE}"
   if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "${ZIP_PATH}"
+    curl -fL --retry 3 "$DISTRIBUTION_URL" -o "$ZIP_PATH"
   elif command -v wget >/dev/null 2>&1; then
-    wget -q "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -O "${ZIP_PATH}"
+    wget -q "$DISTRIBUTION_URL" -O "$ZIP_PATH"
   else
-    echo "curl or wget is required to download Gradle ${GRADLE_VERSION}." >&2
+    echo "curl or wget is required to download ${GRADLE_ARCHIVE}." >&2
+    rm -rf "$TMP_DIR"
     exit 1
   fi
-  unzip -q "${ZIP_PATH}" -d "${TMP_DIR}"
-  rm -rf "${GRADLE_HOME_DIR}"
-  mv "${TMP_DIR}/gradle-${GRADLE_VERSION}" "${GRADLE_HOME_DIR}"
-  rm -rf "${TMP_DIR}"
+
+  unzip -q "$ZIP_PATH" -d "$TMP_DIR"
+  rm -rf "$GRADLE_HOME_DIR"
+  mv "${TMP_DIR}/${GRADLE_DIR_NAME}" "$GRADLE_HOME_DIR"
+  rm -rf "$TMP_DIR"
 fi
+
+echo "Executing ${GRADLE_DIR_NAME}"
 exec "${GRADLE_HOME_DIR}/bin/gradle" "$@"

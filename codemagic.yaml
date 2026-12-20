@@ -18,6 +18,14 @@ workflows:
           "$JAVA_HOME/bin/java" -version
           flutter config --jdk-dir="$JAVA_HOME"
           echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Verify Gradle wrapper version
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/android"
+          echo "Gradle distribution declared by the project:"
+          grep '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties
+          echo "Running the project's Gradle bootstrap script to confirm the actual version:"
+          ./gradlew --version
       - name: Get Flutter dependencies
         script: |
           cd "$CM_BUILD_DIR"
