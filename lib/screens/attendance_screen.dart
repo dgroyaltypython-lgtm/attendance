@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../data/app_database.dart';
@@ -125,6 +125,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           for (final employee in employees) {
             if (employee.id == _selectedEmployeeId) selected = employee;
           }
+          // Capture the selected employee in a final local so Dart can safely
+          // promote it inside the nested FutureBuilder and button callbacks.
+          final selectedEmployee = selected;
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
             children: [
@@ -154,7 +157,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 Text('Select employee', style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
-                  value: _selectedEmployeeId,
+                  initialValue: _selectedEmployeeId,
                   dropdownColor: deepTeal,
                   style: const TextStyle(color: Colors.white),
                   decoration: glassInput('Employee name', prefixIcon: const Icon(Icons.person_search_rounded, color: aqua)),
@@ -169,7 +172,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   },
                 ),
                 const SizedBox(height: 14),
-                if (selected != null)
+                if (selectedEmployee != null)
                   FutureBuilder<AttendanceRecord?>(
                     future: _recordFuture,
                     builder: (context, recordSnapshot) {
@@ -186,12 +189,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   children: [
                                     const Icon(Icons.badge_outlined, color: champagne, size: 20),
                                     const SizedBox(width: 8),
-                                    Expanded(child: Text(selected.name, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800))),
+                                    Expanded(child: Text(selectedEmployee.name, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800))),
                                     _StatusPill(status: record?.status, hasIn: record?.checkIn != null),
                                   ],
                                 ),
                                 const SizedBox(height: 5),
-                                Text('${selected.shiftName}  •  ${selected.shiftStart} to ${selected.shiftEnd}', style: TextStyle(color: Colors.white.withValues(alpha: 0.59), fontSize: 10.5)),
+                                Text('${selectedEmployee.shiftName}  •  ${selectedEmployee.shiftStart} to ${selectedEmployee.shiftEnd}', style: TextStyle(color: Colors.white.withValues(alpha: 0.59), fontSize: 10.5)),
                                 const SoftDivider(),
                                 Row(
                                   children: [
@@ -223,7 +226,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 child: PrimaryActionButton(
                                   label: _busy ? 'Please wait...' : 'Check in',
                                   icon: Icons.login_rounded,
-                                  onPressed: _busy || record?.checkIn != null || record?.status == 'leave' ? null : () => _checkIn(selected),
+                                  onPressed: _busy || record?.checkIn != null || record?.status == 'leave' ? null : () => _checkIn(selectedEmployee),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -232,7 +235,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   label: 'Check out',
                                   icon: Icons.logout_rounded,
                                   secondary: true,
-                                  onPressed: _busy || record?.checkIn == null || record?.checkOut != null ? null : () => _checkOut(selected),
+                                  onPressed: _busy || record?.checkIn == null || record?.checkOut != null ? null : () => _checkOut(selectedEmployee),
                                 ),
                               ),
                             ],
@@ -240,9 +243,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           const SizedBox(height: 11),
                           Row(
                             children: [
-                              Expanded(child: OutlinedButton.icon(onPressed: _busy ? null : () => _adjustAttendance(selected, leave: false), icon: const Icon(Icons.timelapse_rounded, size: 17), label: const Text('Half day'))),
+                              Expanded(child: OutlinedButton.icon(onPressed: _busy ? null : () => _adjustAttendance(selectedEmployee, leave: false), icon: const Icon(Icons.timelapse_rounded, size: 17), label: const Text('Half day'))),
                               const SizedBox(width: 10),
-                              Expanded(child: OutlinedButton.icon(onPressed: _busy || record?.checkIn != null ? null : () => _adjustAttendance(selected, leave: true), icon: const Icon(Icons.event_busy_rounded, size: 17), label: const Text('Leave'))),
+                              Expanded(child: OutlinedButton.icon(onPressed: _busy || record?.checkIn != null ? null : () => _adjustAttendance(selectedEmployee, leave: true), icon: const Icon(Icons.event_busy_rounded, size: 17), label: const Text('Leave'))),
                             ],
                           ),
                           const SizedBox(height: 10),

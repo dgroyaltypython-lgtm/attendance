@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/app_database.dart';
 import '../models/employee.dart';
@@ -334,7 +334,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       DropdownButtonFormField<String>(
-                        value: _salaryType,
+                        initialValue: _salaryType,
                         dropdownColor: deepTeal,
                         style: const TextStyle(color: Colors.white),
                         decoration: glassInput('Salary basis'),

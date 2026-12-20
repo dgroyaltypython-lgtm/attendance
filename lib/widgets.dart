@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const Color ink = Color(0xFF071D24);
 const Color deepTeal = Color(0xFF0C333B);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -333,7 +333,7 @@ class _AdvanceDialogState extends State<_AdvanceDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<int>(
-                value: _employeeId,
+                initialValue: _employeeId,
                 dropdownColor: deepTeal,
                 style: const TextStyle(color: Colors.white),
                 decoration: glassInput('Employee'),
