@@ -1,7 +1,7 @@
 name: coastal_pearl_staff
 description: Offline-first attendance and payroll management for Coastal Pearl Restaurant.
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.1.0+4
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
@@ -19,6 +19,8 @@ dependencies:
   intl: ^0.20.3
   pdf: ^3.14.0
   share_plus: ^13.3.1
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
 
 dev_dependencies:
   flutter_test:

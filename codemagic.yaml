@@ -43,7 +43,7 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR"
           flutter analyze --no-fatal-infos
-      - name: Run salary calculation tests
+      - name: Run salary and role access tests
         script: |
           cd "$CM_BUILD_DIR"
           flutter test --no-pub

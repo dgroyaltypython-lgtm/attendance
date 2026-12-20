@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/app_database.dart';
 import '../models/employee.dart';
 import '../services/formatters.dart';
+import '../services/auth_session.dart';
 import '../widgets.dart';
 
 class EmployeesScreen extends StatefulWidget {
@@ -69,7 +70,8 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                       ],
                     ),
                   ),
-                  PrimaryActionButton(label: 'Add', icon: Icons.add_rounded, compact: true, onPressed: () => _openForm()),
+                  if (AuthSession.instance.isAdmin)
+                    PrimaryActionButton(label: 'Add', icon: Icons.add_rounded, compact: true, onPressed: () => _openForm()),
                 ],
               ),
               const SizedBox(height: 20),
@@ -97,6 +99,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                         employee: employee,
                         onEdit: () => _openForm(employee),
                         onArchive: () => _archive(employee),
+                        canManage: AuthSession.instance.isAdmin,
                       ),
                     )),
               const SizedBox(height: 8),
@@ -108,10 +111,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
 }
 
 class _EmployeeCard extends StatelessWidget {
-  const _EmployeeCard({required this.employee, required this.onEdit, required this.onArchive});
+  const _EmployeeCard({required this.employee, required this.onEdit, required this.onArchive, required this.canManage});
   final Employee employee;
   final VoidCallback onEdit;
   final VoidCallback onArchive;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) => GlassPanel(
@@ -145,15 +149,16 @@ class _EmployeeCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70),
-                  color: deepTeal,
-                  onSelected: (value) => value == 'edit' ? onEdit() : onArchive(),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit profile', style: TextStyle(color: Colors.white))),
-                    PopupMenuItem(value: 'archive', child: Text('Archive employee', style: TextStyle(color: Colors.white))),
-                  ],
-                ),
+                if (canManage)
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70),
+                    color: deepTeal,
+                    onSelected: (value) => value == 'edit' ? onEdit() : onArchive(),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit profile', style: TextStyle(color: Colors.white))),
+                      PopupMenuItem(value: 'archive', child: Text('Archive employee', style: TextStyle(color: Colors.white))),
+                    ],
+                  ),
               ],
             ),
             const SoftDivider(),

@@ -2,8 +2,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/advance_entry.dart';
+import '../models/app_user.dart';
 import '../models/attendance.dart';
 import '../models/employee.dart';
+import '../services/auth_session.dart';
 
 class AppDatabase {
   AppDatabase._();
@@ -17,9 +19,10 @@ class AppDatabase {
     final dbPath = p.join(root, 'coastal_pearl_staff_v1.db');
     _database = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
+        await _createUsersTable(db);
         await db.execute('''
           CREATE TABLE employees (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +53,8 @@ class AppDatabase {
             reason TEXT NOT NULL DEFAULT '',
             leave_paid INTEGER NOT NULL DEFAULT 0,
             overtime_minutes INTEGER NOT NULL DEFAULT 0,
+            created_by INTEGER,
+            updated_by INTEGER,
             UNIQUE(employee_id, work_date),
             FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE RESTRICT
           )
@@ -61,6 +66,8 @@ class AppDatabase {
             amount REAL NOT NULL,
             advance_date TEXT NOT NULL,
             reason TEXT NOT NULL DEFAULT '',
+            created_by INTEGER,
+            updated_by INTEGER,
             FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE RESTRICT
           )
         ''');
@@ -71,11 +78,132 @@ class AppDatabase {
           'CREATE INDEX idx_advances_date ON advances(advance_date)',
         );
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createUsersTable(db);
+          await db.execute('ALTER TABLE attendance ADD COLUMN created_by INTEGER');
+          await db.execute('ALTER TABLE attendance ADD COLUMN updated_by INTEGER');
+          await db.execute('ALTER TABLE advances ADD COLUMN created_by INTEGER');
+          await db.execute('ALTER TABLE advances ADD COLUMN updated_by INTEGER');
+        }
+      },
     );
     return _database!;
   }
 
+  Future<void> _createUsersTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE app_users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        display_name TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  void _requireSignedIn() => AuthSession.instance.requireSignedIn();
+  void _requireAdmin() => AuthSession.instance.requireAdmin();
+
+  Future<bool> hasAppUsers() async {
+    final db = await database;
+    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM app_users')) ?? 0;
+    return count > 0;
+  }
+
+  Future<int> createInitialAdmin({
+    required String username,
+    required String displayName,
+    required String passwordSalt,
+    required String passwordHash,
+  }) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final count = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM app_users')) ?? 0;
+      if (count > 0) throw StateError('An administrator account has already been created.');
+      return txn.insert('app_users', {
+        'username': username,
+        'display_name': displayName,
+        'password_salt': passwordSalt,
+        'password_hash': passwordHash,
+        'role': 'admin',
+        'is_active': 1,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
+  Future<Map<String, Object?>?> findAppUserForLogin(String username) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_users',
+      where: 'username = ?',
+      whereArgs: [username],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<AppUser>> getAppUsers() async {
+    _requireAdmin();
+    final db = await database;
+    final rows = await db.query('app_users', orderBy: 'role ASC, display_name COLLATE NOCASE ASC');
+    return rows.map(AppUser.fromMap).toList();
+  }
+
+  Future<int> createAppUser({
+    required String username,
+    required String displayName,
+    required String passwordSalt,
+    required String passwordHash,
+  }) async {
+    _requireAdmin();
+    final db = await database;
+    return db.insert('app_users', {
+      'username': username,
+      'display_name': displayName,
+      'password_salt': passwordSalt,
+      'password_hash': passwordHash,
+      'role': 'user',
+      'is_active': 1,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> updateAppUserPassword({
+    required int userId,
+    required String passwordSalt,
+    required String passwordHash,
+  }) async {
+    _requireAdmin();
+    final db = await database;
+    final count = await db.update(
+      'app_users',
+      {'password_salt': passwordSalt, 'password_hash': passwordHash},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+    if (count == 0) throw StateError('User account was not found.');
+  }
+
+  Future<void> setAppUserActive({required int userId, required bool isActive}) async {
+    _requireAdmin();
+    final db = await database;
+    final count = await db.update(
+      'app_users',
+      {'is_active': isActive ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+    if (count == 0) throw StateError('User account was not found.');
+  }
+
   Future<int> saveEmployee(Employee employee) async {
+    _requireAdmin();
     final db = await database;
     final values = employee.toMap()..remove('id');
     if (employee.id == null) {
@@ -108,6 +236,7 @@ class AppDatabase {
   }
 
   Future<void> deactivateEmployee(int id) async {
+    _requireAdmin();
     final db = await database;
     await db.update('employees', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
   }
@@ -148,6 +277,7 @@ class AppDatabase {
     required DateTime at,
     required String photoPath,
   }) async {
+    _requireSignedIn();
     final db = await database;
     final date = _dateKey(at);
     final priorOpen = await getCurrentAttendance(employeeId);
@@ -161,6 +291,9 @@ class AppDatabase {
     if (existing?.checkIn != null) {
       throw StateError('Check-in has already been recorded for this employee today.');
     }
+    if (existing != null && !AuthSession.instance.isAdmin) {
+      throw StateError('Only an administrator can change an existing attendance entry.');
+    }
     if (existing == null) {
       await db.insert('attendance', {
         'employee_id': employeeId,
@@ -168,13 +301,18 @@ class AppDatabase {
         'status': 'present',
         'check_in': at.toIso8601String(),
         'check_in_photo': photoPath,
+        'created_by': AuthSession.instance.currentUser!.id,
       });
     } else {
       await db.update(
         'attendance',
         {
+          'status': 'present',
           'check_in': at.toIso8601String(),
           'check_in_photo': photoPath,
+          'reason': '',
+          'leave_paid': 0,
+          'updated_by': AuthSession.instance.currentUser!.id,
         },
         where: 'id = ?',
         whereArgs: [existing.id],
@@ -188,6 +326,7 @@ class AppDatabase {
     required String photoPath,
     required double standardHours,
   }) async {
+    _requireSignedIn();
     final db = await database;
     final existing = await getCurrentAttendance(employeeId);
     if (existing == null || existing.checkIn == null) {
@@ -211,6 +350,7 @@ class AppDatabase {
         'check_out': at.toIso8601String(),
         'check_out_photo': photoPath,
         'overtime_minutes': overtime,
+        'updated_by': AuthSession.instance.currentUser!.id,
       },
       where: 'id = ?',
       whereArgs: [existing.id],
@@ -224,9 +364,13 @@ class AppDatabase {
     required String reason,
     required bool paid,
   }) async {
+    _requireSignedIn();
     final db = await database;
     final key = _dateKey(date);
     final existing = await getAttendanceForEmployeeDate(employeeId, key);
+    if (existing != null && !AuthSession.instance.isAdmin) {
+      throw StateError('An attendance entry already exists for this date. Only an administrator can change it.');
+    }
     if (existing?.checkIn != null) {
       throw StateError('This employee has already checked in. Use half-day status instead.');
     }
@@ -238,6 +382,8 @@ class AppDatabase {
         'status': 'leave',
         'reason': reason,
         'leave_paid': paid ? 1 : 0,
+        'created_by': AuthSession.instance.currentUser!.id,
+        'updated_by': AuthSession.instance.currentUser!.id,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -248,20 +394,30 @@ class AppDatabase {
     required DateTime date,
     required String reason,
   }) async {
+    _requireSignedIn();
     final db = await database;
     final key = _dateKey(date);
     final existing = await getAttendanceForEmployeeDate(employeeId, key);
+    if (existing != null && !AuthSession.instance.isAdmin) {
+      throw StateError('An attendance entry already exists for this date. Only an administrator can change it.');
+    }
     if (existing == null) {
       await db.insert('attendance', {
         'employee_id': employeeId,
         'work_date': key,
         'status': 'half_day',
         'reason': reason,
+        'created_by': AuthSession.instance.currentUser!.id,
       });
     } else {
       await db.update(
         'attendance',
-        {'status': 'half_day', 'reason': reason, 'leave_paid': 0},
+        {
+          'status': 'half_day',
+          'reason': reason,
+          'leave_paid': 0,
+          'updated_by': AuthSession.instance.currentUser!.id,
+        },
         where: 'id = ?',
         whereArgs: [existing.id],
       );
@@ -269,8 +425,73 @@ class AppDatabase {
   }
 
   Future<void> addAdvance(AdvanceEntry advance) async {
+    _requireSignedIn();
     final db = await database;
-    await db.insert('advances', advance.toMap()..remove('id'));
+    final values = advance.toMap()..remove('id');
+    values['created_by'] = AuthSession.instance.currentUser!.id;
+    await db.insert('advances', values);
+  }
+
+  Future<void> updateAdvance(AdvanceEntry advance) async {
+    _requireAdmin();
+    if (advance.id == null) throw ArgumentError('Advance ID is required for an update.');
+    final db = await database;
+    final values = advance.toMap()..remove('id');
+    values['updated_by'] = AuthSession.instance.currentUser!.id;
+    final count = await db.update('advances', values, where: 'id = ?', whereArgs: [advance.id]);
+    if (count == 0) throw StateError('Advance entry was not found.');
+  }
+
+  Future<void> deleteAdvance(int id) async {
+    _requireAdmin();
+    final db = await database;
+    await db.delete('advances', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> updateAttendanceRecord(AttendanceRecord record) async {
+    _requireAdmin();
+    if (record.id == null) throw ArgumentError('Attendance ID is required for an update.');
+    final db = await database;
+    final values = record.toMap()..remove('id');
+    values['updated_by'] = AuthSession.instance.currentUser!.id;
+    final count = await db.update('attendance', values, where: 'id = ?', whereArgs: [record.id]);
+    if (count == 0) throw StateError('Attendance entry was not found.');
+  }
+
+  Future<void> deleteAttendanceRecord(int id) async {
+    _requireAdmin();
+    final db = await database;
+    await db.delete('attendance', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<Map<String, Object?>>> getAdminAttendanceRows() async {
+    _requireAdmin();
+    final db = await database;
+    return db.rawQuery('''
+      SELECT a.*, e.name AS employee_name, u.username AS created_by_username,
+             u2.username AS updated_by_username
+      FROM attendance a
+      JOIN employees e ON e.id = a.employee_id
+      LEFT JOIN app_users u ON u.id = a.created_by
+      LEFT JOIN app_users u2 ON u2.id = a.updated_by
+      ORDER BY a.work_date DESC, e.name COLLATE NOCASE ASC
+      LIMIT 150
+    ''');
+  }
+
+  Future<List<Map<String, Object?>>> getAdminAdvanceRows() async {
+    _requireAdmin();
+    final db = await database;
+    return db.rawQuery('''
+      SELECT a.*, e.name AS employee_name, u.username AS created_by_username,
+             u2.username AS updated_by_username
+      FROM advances a
+      JOIN employees e ON e.id = a.employee_id
+      LEFT JOIN app_users u ON u.id = a.created_by
+      LEFT JOIN app_users u2 ON u2.id = a.updated_by
+      ORDER BY a.advance_date DESC, e.name COLLATE NOCASE ASC
+      LIMIT 150
+    ''');
   }
 
   Future<List<AdvanceEntry>> getAdvancesForMonth(

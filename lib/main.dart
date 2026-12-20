@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:cryptography_flutter/cryptography_flutter.dart';
 
 import 'data/app_database.dart';
 import 'screens/attendance_screen.dart';
+import 'screens/admin_screen.dart';
+import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/employees_screen.dart';
 import 'screens/payroll_screen.dart';
 import 'screens/reports_screen.dart';
 import 'widgets.dart';
+import 'services/auth_session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterCryptography.enable();
   await AppDatabase.instance.database;
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -75,9 +80,11 @@ class CoastalPearlApp extends StatelessWidget {
                 )),
           ),
         ),
-        home: const _HomeShell(),
+        home: const AuthGate(authenticatedChild: _HomeShell()),
       );
 }
+
+void _noOpNavigate(int _) {}
 
 class _HomeShell extends StatefulWidget {
   const _HomeShell();
@@ -99,28 +106,57 @@ class _HomeShellState extends State<_HomeShell> {
         return const AttendanceScreen();
       case 3:
         return const PayrollScreen();
-      default:
+      case 4:
         return const ReportsScreen();
+      case 5:
+        return AuthSession.instance.isAdmin ? const AdminScreen() : const ReportsScreen();
+      default:
+        return const DashboardScreen(onNavigate: _noOpNavigate);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: ink,
-        body: ScreenBackground(
-          child: _currentPage(),
-        ),
-        bottomNavigationBar: NavigationBar(
-          height: 68,
-          selectedIndex: _index,
-          onDestinationSelected: (index) => setState(() => _index = index),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.grid_view_rounded), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.groups_2_outlined), label: 'Staff'),
-            NavigationDestination(icon: Icon(Icons.how_to_reg_outlined), label: 'Attendance'),
-            NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Payroll'),
-            NavigationDestination(icon: Icon(Icons.folder_copy_outlined), label: 'Reports'),
+  Widget build(BuildContext context) {
+    final user = AuthSession.instance.currentUser!;
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(icon: Icon(Icons.grid_view_rounded), label: 'Home'),
+      const NavigationDestination(icon: Icon(Icons.groups_2_outlined), label: 'Staff'),
+      const NavigationDestination(icon: Icon(Icons.how_to_reg_outlined), label: 'Attendance'),
+      const NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Payroll'),
+      const NavigationDestination(icon: Icon(Icons.folder_copy_outlined), label: 'Reports'),
+      if (user.isAdmin)
+        const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), label: 'Admin'),
+    ];
+    if (_index >= destinations.length) _index = 0;
+    return Scaffold(
+      backgroundColor: ink,
+      appBar: AppBar(
+        backgroundColor: deepTeal,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        titleSpacing: 18,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('COASTAL PEARL', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+            Text('${user.displayName}  •  ${user.isAdmin ? 'ADMIN' : 'USER'}', style: TextStyle(color: user.isAdmin ? champagne : aqua, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
           ],
         ),
-      );
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: () => AuthSession.instance.signOut(),
+            icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+          ),
+        ],
+      ),
+      body: ScreenBackground(child: _currentPage()),
+      bottomNavigationBar: NavigationBar(
+        height: 68,
+        selectedIndex: _index,
+        onDestinationSelected: (index) => setState(() => _index = index),
+        destinations: destinations,
+      ),
+    );
+  }
 }

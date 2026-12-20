@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/app_database.dart';
 import '../models/employee.dart';
+import '../services/auth_session.dart';
 import '../widgets.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -83,7 +84,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     children: [
                       Text(DateFormat('EEEE, dd MMMM yyyy').format(today), style: TextStyle(color: Colors.white.withValues(alpha: 0.66), fontSize: 12)),
                       const SizedBox(height: 8),
-                      const Text('Good day, Manager.', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800)),
+                      Text('Good day, ${AuthSession.instance.currentUser?.displayName ?? 'Team'}.', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
                       Text('Your restaurant team, attendance and payroll at a glance.', style: TextStyle(color: Colors.white.withValues(alpha: 0.67), fontSize: 12, height: 1.4)),
                       const SizedBox(height: 17),
@@ -131,8 +132,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Expanded(
                       child: _QuickAction(
                         icon: Icons.person_add_alt_1_rounded,
-                        title: 'Add employee',
-                        subtitle: 'Create staff profile',
+                        title: AuthSession.instance.isAdmin ? 'Add employee' : 'View staff',
+                        subtitle: AuthSession.instance.isAdmin ? 'Create staff profile' : 'Staff directory',
                         onTap: () => widget.onNavigate(1),
                       ),
                     ),
