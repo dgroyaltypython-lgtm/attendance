@@ -1,7 +1,7 @@
 name: coastal_pearl_staff
 description: Offline-first attendance and payroll management for Coastal Pearl Restaurant.
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.10.0 <4.0.0'

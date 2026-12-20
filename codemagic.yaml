@@ -4,11 +4,19 @@ workflows:
     max_build_duration: 90
     instance_type: mac_mini_m2
     environment:
-      flutter: stable
+      flutter: 3.50.0
       java: 17
     scripts:
-      - name: Configure Flutter SDK path for Gradle
+      - name: Configure Java 17 and Flutter SDK path for Gradle
         script: |
+          set -euo pipefail
+          if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+            echo "JAVA_HOME is not set to an installed JDK. Check the Codemagic java: 17 setting."
+            exit 1
+          fi
+          echo "Using the configured Codemagic JDK:"
+          "$JAVA_HOME/bin/java" -version
+          flutter config --jdk-dir="$JAVA_HOME"
           echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
       - name: Get Flutter dependencies
         script: |

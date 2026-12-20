@@ -63,7 +63,7 @@ pubspec.yaml
 
 Use the latest Flutter stable channel. The workflow runs Dart analysis with informational lints allowed, executes the salary calculator tests, and builds a debug APK.
 
-The project targets Flutter 3.50.0 or later, Java 17, Android Gradle Plugin 8.12.1 and Gradle 8.13. It uses the standalone `material_ui` package introduced for the Flutter 3.47+ Material library migration.
+The project pins Flutter 3.50.0, Java 17, Android Gradle Plugin 9.1.1, Gradle 9.3.1 and Kotlin Gradle Plugin 2.4.10. The Codemagic workflow explicitly points Flutter to the configured Java 17 installation so Flutter does not select a different bundled JDK. It uses the standalone `material_ui` package introduced for the Flutter 3.47+ Material library migration.
 
 1. Upload this project to a GitHub repository.
 2. Add the repository in Codemagic as a Flutter application.
