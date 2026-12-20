@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# Download and run the exact Gradle distribution required by the Android Gradle Plugin.
+# Flutter invokes this script during Android builds; the wrapper JAR is not needed here.
+set -eu
+GRADLE_VERSION="8.13"
+GRADLE_BASE="${GRADLE_USER_HOME:-${HOME}/.gradle}/wrapper/manual"
+GRADLE_HOME_DIR="${GRADLE_BASE}/gradle-${GRADLE_VERSION}"
+if [ ! -x "${GRADLE_HOME_DIR}/bin/gradle" ]; then
+  mkdir -p "${GRADLE_BASE}"
+  TMP_DIR="${GRADLE_BASE}/.download-${GRADLE_VERSION}"
+  rm -rf "${TMP_DIR}"
+  mkdir -p "${TMP_DIR}"
+  ZIP_PATH="${TMP_DIR}/gradle.zip"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "${ZIP_PATH}"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -O "${ZIP_PATH}"
+  else
+    echo "curl or wget is required to download Gradle ${GRADLE_VERSION}." >&2
+    exit 1
+  fi
+  unzip -q "${ZIP_PATH}" -d "${TMP_DIR}"
+  rm -rf "${GRADLE_HOME_DIR}"
+  mv "${TMP_DIR}/gradle-${GRADLE_VERSION}" "${GRADLE_HOME_DIR}"
+  rm -rf "${TMP_DIR}"
+fi
+exec "${GRADLE_HOME_DIR}/bin/gradle" "$@"
