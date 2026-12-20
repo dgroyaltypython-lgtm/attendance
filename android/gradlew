@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
-# Download and run the Gradle distribution declared in gradle-wrapper.properties.
-# This project uses a lightweight downloader instead of the standard wrapper JAR.
+# Lightweight Gradle launcher for this project.
+# Reads the distribution from gradle-wrapper.properties and installs it
+# into the normal Gradle user cache. The ZIP's top-level directory is
+# gradle-X.Y (not gradle-X.Y-bin), so strip the archive classifier.
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -11,25 +13,24 @@ if [ ! -f "$WRAPPER_PROPERTIES" ]; then
   exit 1
 fi
 
-# Keep this bootstrap script tied to the wrapper's single source of truth.
 GRADLE_ARCHIVE=$(sed -n 's#.*\(gradle-[0-9][0-9.]*-[A-Za-z0-9]*\.zip\).*#\1#p' "$WRAPPER_PROPERTIES" | head -n 1)
 case "$GRADLE_ARCHIVE" in
-  gradle-*-bin.zip|gradle-*-all.zip) ;;
+  gradle-*-bin.zip) GRADLE_DIST_NAME=${GRADLE_ARCHIVE%-bin.zip} ;;
+  gradle-*-all.zip) GRADLE_DIST_NAME=${GRADLE_ARCHIVE%-all.zip} ;;
   *)
     echo "Could not read a supported Gradle distribution from $WRAPPER_PROPERTIES" >&2
     exit 1
     ;;
 esac
 
-GRADLE_DIR_NAME=${GRADLE_ARCHIVE%.zip}
 GRADLE_BASE="${GRADLE_USER_HOME:-${HOME}/.gradle}/wrapper/manual"
-GRADLE_HOME_DIR="${GRADLE_BASE}/${GRADLE_DIR_NAME}"
+GRADLE_HOME_DIR="${GRADLE_BASE}/${GRADLE_DIST_NAME}"
 
 if [ ! -x "${GRADLE_HOME_DIR}/bin/gradle" ]; then
   mkdir -p "$GRADLE_BASE"
-  TMP_DIR="${GRADLE_BASE}/.download-${GRADLE_DIR_NAME}-$$"
-  rm -rf "$TMP_DIR"
-  mkdir -p "$TMP_DIR"
+  TMP_DIR=$(mktemp -d "${GRADLE_BASE}/.download-${GRADLE_DIST_NAME}.XXXXXX")
+  trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
+
   ZIP_PATH="${TMP_DIR}/${GRADLE_ARCHIVE}"
   DISTRIBUTION_URL="https://services.gradle.org/distributions/${GRADLE_ARCHIVE}"
 
@@ -40,15 +41,32 @@ if [ ! -x "${GRADLE_HOME_DIR}/bin/gradle" ]; then
     wget -q "$DISTRIBUTION_URL" -O "$ZIP_PATH"
   else
     echo "curl or wget is required to download ${GRADLE_ARCHIVE}." >&2
-    rm -rf "$TMP_DIR"
     exit 1
   fi
 
+  if ! command -v unzip >/dev/null 2>&1; then
+    echo "unzip is required to install ${GRADLE_ARCHIVE}." >&2
+    exit 1
+  fi
   unzip -q "$ZIP_PATH" -d "$TMP_DIR"
+
+  EXTRACTED_DIR="${TMP_DIR}/${GRADLE_DIST_NAME}"
+  if [ ! -x "${EXTRACTED_DIR}/bin/gradle" ]; then
+    echo "Gradle archive did not contain the expected directory: ${GRADLE_DIST_NAME}" >&2
+    echo "Contents extracted to ${TMP_DIR}:" >&2
+    ls -la "$TMP_DIR" >&2 || true
+    exit 1
+  fi
+
+  # Replace an incomplete prior install only after extraction is verified.
   rm -rf "$GRADLE_HOME_DIR"
-  mv "${TMP_DIR}/${GRADLE_DIR_NAME}" "$GRADLE_HOME_DIR"
-  rm -rf "$TMP_DIR"
+  mv "$EXTRACTED_DIR" "$GRADLE_HOME_DIR"
 fi
 
-echo "Executing ${GRADLE_DIR_NAME}"
+if [ -n "${TMP_DIR:-}" ]; then
+  rm -rf "$TMP_DIR"
+fi
+trap - EXIT HUP INT TERM
+
+echo "Executing ${GRADLE_DIST_NAME}"
 exec "${GRADLE_HOME_DIR}/bin/gradle" "$@"

@@ -95,3 +95,7 @@ The Android project is configured with application ID `com.coastalpearl.staff`. 
 - No login, role-based access, biometric manager lock, cloud backup, leave balance, weekly-off calendar, public holidays, payroll approval, or payment confirmation workflow is included yet.
 - Salary history is not versioned in this MVP. Editing an employee's salary settings changes calculations for earlier months too; export and retain a payroll report before changing a salary.
 - The device clock is the source of punch timestamps. This MVP does not provide server-side time verification or tamper alerts.
+
+### Gradle wrapper cache note
+
+The project uses a lightweight Gradle launcher because the wrapper JAR is not included. It reads the requested archive from `android/gradle/wrapper/gradle-wrapper.properties` and installs it under `~/.gradle/wrapper/manual/gradle-X.Y`. Gradle distribution ZIPs extract to `gradle-X.Y` (without the `-bin` or `-all` archive suffix); the launcher accounts for that naming difference and validates the extracted `bin/gradle` before installation.
