@@ -18,14 +18,23 @@ workflows:
           "$JAVA_HOME/bin/java" -version
           flutter config --jdk-dir="$JAVA_HOME"
           echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Restore Gradle wrapper permission
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          echo "Restoring executable permission for the Gradle wrapper..."
+          chmod +x android/gradlew
+          test -x android/gradlew
+          ls -l android/gradlew
       - name: Verify Gradle wrapper version
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR/android"
+          chmod +x gradlew
           echo "Gradle distribution declared by the project:"
           grep '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties
           echo "Running the project's Gradle bootstrap script to confirm the actual version:"
-          ./gradlew --version
+          bash ./gradlew --version
       - name: Get Flutter dependencies
         script: |
           cd "$CM_BUILD_DIR"
@@ -40,7 +49,12 @@ workflows:
           flutter test --no-pub
       - name: Build Android debug APK
         script: |
+          set -euo pipefail
           cd "$CM_BUILD_DIR"
+          # GitHub web uploads or archives may not preserve Unix executable bits.
+          # Restore it immediately before Flutter invokes the Gradle wrapper.
+          chmod +x android/gradlew
+          test -x android/gradlew
           flutter build apk --debug
     artifacts:
       - build/app/outputs/flutter-apk/app-debug.apk
